@@ -1,0 +1,80 @@
+name: microservices-lab
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./db/init:/docker-entrypoint-initdb.d:ro   # creates 3 databases + 3 users on first start
+    ports:
+      - "3307:3306"   # for MySQL Workbench/DBeaver (3307 avoids clashing with a local MySQL)
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [backend]
+
+  product-service:
+    build: ./product-service
+    environment:
+      PORT: 3001
+      DB_HOST: mysql
+      DB_USER: product_user
+      DB_PASSWORD: product_pass
+      DB_NAME: product_db
+    depends_on:
+      mysql: { condition: service_healthy }
+    networks: [backend]          # no ports: unreachable from outside
+
+  cart-service:
+    build: ./cart-service
+    environment:
+      PORT: 3002
+      DB_HOST: mysql
+      DB_USER: cart_user
+      DB_PASSWORD: cart_pass
+      DB_NAME: cart_db
+      PRODUCT_SERVICE_URL: http://product-service:3001
+    depends_on:
+      mysql: { condition: service_healthy }
+    networks: [backend]
+
+  order-service:
+    build: ./order-service
+    environment:
+      PORT: 3003
+      DB_HOST: mysql
+      DB_USER: order_user
+      DB_PASSWORD: order_pass
+      DB_NAME: order_db
+      CART_SERVICE_URL: http://cart-service:3002
+      PRODUCT_SERVICE_URL: http://product-service:3001
+    depends_on:
+      mysql: { condition: service_healthy }
+    networks: [backend]
+
+  gateway:
+    build: ./gateway
+    environment:
+      PORT: 8080
+      JWT_SECRET: ${JWT_SECRET:-please-change-this-secret}
+      PRODUCT_SERVICE_URL: http://product-service:3001
+      CART_SERVICE_URL: http://cart-service:3002
+      ORDER_SERVICE_URL: http://order-service:3003
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-100}
+    ports:
+      - "8080:8080"   # the system's single entry point
+    depends_on:
+      product-service: { condition: service_healthy }
+      cart-service: { condition: service_healthy }
+      order-service: { condition: service_healthy }
+    networks: [backend]
+
+networks:
+  backend:
+
+volumes:
+  mysql-data:

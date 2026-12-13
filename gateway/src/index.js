@@ -200,4 +200,4 @@ app.all('/api/orders/*', authenticate, (req, res) => {
 // 404 fallback
 app.use((req, res) => res.status(404).json({ error: 'ROUTE_NOT_FOUND' }));
 
-app.listen(PORT, () => console.log(`api-gateway listening on :${PORT}`));
+app.listen(PORT, () => console.log(`gateway listening on http://localhost:${PORT}`));
